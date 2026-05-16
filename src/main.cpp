@@ -22,13 +22,18 @@ float fadeR = 0, fadeG = 0, fadeB = 0, fadeBrightness = 0;
 bool lastTouchState = false;
 unsigned long touchStartTime = 0;
 unsigned long lastReleaseTime = 0;
+int tapCount = 0;
 bool isLongPressing = false;
-bool pendingClick = false;
 
 // Tracking Variablen für Modus-Wechsel
 espHsvColor_t lastHsv = {0, 0, 0};
 uint16_t lastMireds = 0;
 bool isWhiteMode = false;
+
+// Preset Farben für Triple-Tipp (Hues: Rot, Gelb, Grün, Cyan, Blau, Magenta)
+const uint16_t presetHues[] = {0, 43, 85, 128, 171, 213};
+const int numPresets = 6;
+int currentPresetIndex = 0;
 
 // Dimm-Richtung (1 = heller, -1 = dunkler)
 int dimDirection = 1;
@@ -106,32 +111,15 @@ void loop() {
   bool touchState = digitalRead(TOUCH_PIN);
   unsigned long now = millis();
 
-  if (touchState && !lastTouchState) { // Gedrückt
+  if (touchState && !lastTouchState) { // Finger aufgesetzt
     touchStartTime = now;
     isLongPressing = false;
-    
-    // Check auf Doppel-Tipp
-    if (now - lastReleaseTime < DOUBLE_TAP_MS) {
-      pendingClick = false; // Kein Einzel-Klick wenn Doppel-Tipp erkannt
-      isWhiteMode = !isWhiteMode;
-      Serial.println("[LOCAL] Doppel-Tipp: Modus Wechsel");
-      // Wenn wir zu Farbe wechseln und S=0 ist, setzen wir eine Standardfarbe
-      if (!isWhiteMode && currentHsv.s < 10) {
-        espHsvColor_t startColor;
-        startColor.h = 0;
-        startColor.s = 200;
-        startColor.v = currentHsv.v;
-        light.setColorHSV(startColor); 
-      }
-      lastReleaseTime = 0; // Reset
-    } else {
-      pendingClick = true;
-    }
+    tapCount++;
   } 
   
   if (touchState && (now - touchStartTime > LONG_PRESS_MS)) { // Halten (Dimmen)
     isLongPressing = true;
-    pendingClick = false;
+    tapCount = 0; // Tap-Counter resetten wenn gedrückt gehalten wird
     
     static unsigned long lastDimUpdate = 0;
     if (now - lastDimUpdate > 30) {
@@ -152,11 +140,33 @@ void loop() {
     }
   }
   
-  // Einzel-Klick verzögert ausführen (warten ob ein Doppel-Tipp kommt)
-  if (pendingClick && !touchState && (now - lastReleaseTime > DOUBLE_TAP_MS)) {
-    light.setOnOff(!currentPower);
-    Serial.println("[LOCAL] Einzel-Klick: Toggle Power");
-    pendingClick = false;
+  // Tap-Aktionen auswerten, wenn genug Zeit nach dem letzten Release vergangen ist
+  if (tapCount > 0 && !touchState && (now - lastReleaseTime > DOUBLE_TAP_MS)) {
+    if (tapCount == 1) {
+      light.setOnOff(!currentPower);
+      Serial.println("[LOCAL] 1 Tap: Toggle Power");
+    } 
+    else if (tapCount == 2) {
+      Serial.println("[LOCAL] 2 Taps: Farbe weiter-schalten");
+      isWhiteMode = false; // Automatisch in Farbmodus wechseln
+      currentPresetIndex = (currentPresetIndex + 1) % numPresets;
+      espHsvColor_t nextColor;
+      nextColor.h = presetHues[currentPresetIndex];
+      nextColor.s = 255; // Volle Sättigung bei Presets
+      nextColor.v = currentHsv.v > 50 ? currentHsv.v : 200; // Mindesthelligkeit
+      light.setColorHSV(nextColor);
+      if (!currentPower) light.setOnOff(true);
+    } 
+    else if (tapCount >= 3) {
+      isWhiteMode = !isWhiteMode;
+      Serial.println("[LOCAL] 3 Taps: Modus Wechsel (Weiß/Farbe)");
+      if (!isWhiteMode && currentHsv.s < 10) {
+        espHsvColor_t startColor;
+        startColor.h = 0; startColor.s = 200; startColor.v = currentHsv.v;
+        light.setColorHSV(startColor); 
+      }
+    }
+    tapCount = 0; // Reset
   }
   
   lastTouchState = touchState;
