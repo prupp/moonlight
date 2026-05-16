@@ -1,0 +1,12 @@
+.pio
+.vscode/
+.git/
+.git*/
+*.bin
+*.elf
+*.hex
+__pycache__/
+*.py[cod]
+*$py.class
+.DS_Store
+Thumbs.db
