@@ -8,17 +8,30 @@
 #define NUM_LEDS      3   
 #define FADE_SPEED    5.0f
 
+// GESTEN-TIMING
+#define LONG_PRESS_MS 500
+#define DOUBLE_TAP_MS 300
+
 Adafruit_NeoPixel strip(NUM_LEDS, LED_PIN, NEO_GRB + NEO_KHZ800);
 MatterEnhancedColorLight light;
 
 // Fading Variablen
 float fadeR = 0, fadeG = 0, fadeB = 0, fadeBrightness = 0;
+
+// Touch State Machine
 bool lastTouchState = false;
+unsigned long touchStartTime = 0;
+unsigned long lastReleaseTime = 0;
+bool isLongPressing = false;
+bool pendingClick = false;
 
 // Tracking Variablen für Modus-Wechsel
 espHsvColor_t lastHsv = {0, 0, 0};
 uint16_t lastMireds = 0;
 bool isWhiteMode = false;
+
+// Dimm-Richtung (1 = heller, -1 = dunkler)
+int dimDirection = 1;
 
 // Konvertiert Mireds zu RGB
 void miredsToRGB(uint16_t mireds, uint8_t &r, uint8_t &g, uint8_t &b) {
@@ -89,13 +102,63 @@ void loop() {
     targetB = currentRgb.b;
   }
 
-  // --- TOUCH BUTTON ---
+  // --- ERWEITERTE TOUCH LOGIK ---
   bool touchState = digitalRead(TOUCH_PIN);
-  if (touchState && !lastTouchState) { 
-    light.setOnOff(!currentPower); 
-    Serial.println("[LOCAL] Touch Toggle");
-    delay(200); 
+  unsigned long now = millis();
+
+  if (touchState && !lastTouchState) { // Gedrückt
+    touchStartTime = now;
+    isLongPressing = false;
+    
+    // Check auf Doppel-Tipp
+    if (now - lastReleaseTime < DOUBLE_TAP_MS) {
+      pendingClick = false; // Kein Einzel-Klick wenn Doppel-Tipp erkannt
+      isWhiteMode = !isWhiteMode;
+      Serial.println("[LOCAL] Doppel-Tipp: Modus Wechsel");
+      // Wenn wir zu Farbe wechseln und S=0 ist, setzen wir eine Standardfarbe
+      if (!isWhiteMode && currentHsv.s < 10) {
+        espHsvColor_t startColor;
+        startColor.h = 0;
+        startColor.s = 200;
+        startColor.v = currentHsv.v;
+        light.setColorHSV(startColor); 
+      }
+      lastReleaseTime = 0; // Reset
+    } else {
+      pendingClick = true;
+    }
+  } 
+  
+  if (touchState && (now - touchStartTime > LONG_PRESS_MS)) { // Halten (Dimmen)
+    isLongPressing = true;
+    pendingClick = false;
+    
+    static unsigned long lastDimUpdate = 0;
+    if (now - lastDimUpdate > 30) {
+      lastDimUpdate = now;
+      int nextV = currentHsv.v + (dimDirection * 5);
+      if (nextV >= 255) { nextV = 255; dimDirection = -1; }
+      if (nextV <= 10)  { nextV = 10;  dimDirection = 1; }
+      
+      light.setBrightness(nextV);
+      if (!currentPower) light.setOnOff(true); // Einschalten beim Dimmen
+    }
   }
+
+  if (!touchState && lastTouchState) { // Losgelassen
+    lastReleaseTime = now;
+    if (isLongPressing) {
+      dimDirection *= -1; // Richtung für das nächste Mal umkehren
+    }
+  }
+  
+  // Einzel-Klick verzögert ausführen (warten ob ein Doppel-Tipp kommt)
+  if (pendingClick && !touchState && (now - lastReleaseTime > DOUBLE_TAP_MS)) {
+    light.setOnOff(!currentPower);
+    Serial.println("[LOCAL] Einzel-Klick: Toggle Power");
+    pendingClick = false;
+  }
+  
   lastTouchState = touchState;
 
   // --- FADING & LED AUSGABE ---

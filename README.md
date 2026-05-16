@@ -7,7 +7,10 @@ Dieses Projekt implementiert eine native **Matter-kompatible RGB-Leuchte** auf B
 *   **Matter Native:** Vollständige Integration in Matter-Ökosysteme.
 *   **RGB-Steuerung:** Unterstützung für Farben (HSV/RGB) und Farbtemperatur (Mireds).
 *   **Sanftes Dimmen:** Implementiertes Fading für Helligkeits- und Farbübergänge.
-*   **Lokale Steuerung:** Ein Touch-Sensor an Pin `D3` ermöglicht das manuelle Ein-/Ausschalten.
+*   **Intelligente Lokale Steuerung:** Ein Touch-Sensor an Pin `D3` ermöglicht:
+    *   **Einzel-Klick:** Ein-/Ausschalten (Toggle).
+    *   **Doppel-Tipp:** Wechsel zwischen Weißton- und Farbmodus.
+    *   **Gedrückt halten:** Stufenloses Dimmen (Richtung kehrt sich bei jedem Halt um).
 *   **WS2812 LEDs:** Steuerung von NeoPixel-LEDs an Pin `D1`.
 *   **Persistenz:** Speichert den letzten Zustand automatisch über Matter.
 
